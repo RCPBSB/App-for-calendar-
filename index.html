@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>RCP1 — Completo (Corrigido)</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root{--bg:#121212;--card:#1e1e1e;--muted:#bbb;--accent:#4CAF50}
+    body{margin:0;font-family:Arial,Helvetica,sans-serif;background:var(--bg);color:#fff}
+    header{display:flex;align-items:center;justify-content:space-between;padding:12px;background:#161616}
+    #menu-btn{font-size:22px;cursor:pointer}
+    main{padding:16px}
+    #sidebar{position:fixed;left:-260px;top:0;width:250px;height:100%;background:var(--card);padding-top:60px;transition:0.28s;z-index:30}
+    #sidebar.active{left:0}
+    #sidebar ul{list-style:none;padding:0;margin:0}
+    #sidebar li{padding:12px 16px;cursor:pointer}
+    #sidebar li:hover{background:#2a2a2a}
+    .overlay{position:fixed;inset:0;display:none;background:rgba(0,0,0,0.5);z-index:20}
+    .overlay.active{display:block}
+    .calendar-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:12px}
+    select{padding:8px;border-radius:6px;border:none;background:#202020;color:#fff}
+    .weekdays,.calendar{display:grid;grid-template-columns:repeat(7,1fr);gap:8px}
+    .weekdays div{padding:8px;color:var(--muted);font-weight:600}
+    .calendar{margin-top:6px}
+    .day{background:#161616;border-radius:10px;padding:10px;min-height:72px;cursor:pointer;position:relative;user-select:none}
+    .day .num{font-size:14px;color:#ddd}
+    .day.today{outline:2px solid rgba(76,175,80,0.15)}
+    .day.selected{outline:3px solid rgba(76,175,80,0.25)}
+    .event-badge{display:block;padding:3px 6px;border-radius:6px;margin-top:6px;color:#111;font-size:12px;cursor:pointer}
+    .fab{position:fixed;right:20px;bottom:20px;width:56px;height:56px;border-radius:50%;background:var(--accent);display:flex;align-items:center;justify-content:center;font-size:26px;cursor:pointer;z-index:40}
+    .submenu{position:fixed;right:20px;bottom:86px;display:none;flex-direction:column;gap:10px;z-index:40}
+    .submenu button{background:#1f6feb;border:none;color:#fff;padding:10px 12px;border-radius:10px;cursor:pointer}
+    .modal{display:none;position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);background:#111;padding:16px;border-radius:10px;z-index:60;width:92%;max-width:720px;max-height:80vh;overflow:auto}
+    .modal.active{display:block}
+    .modal input,.modal select, .modal textarea{width:100%;padding:8px;margin-top:8px;border-radius:6px;border:none;background:#1a1a1a;color:#fff;box-sizing:border-box}
+    .modal .btn{margin-top:12px;padding:10px;border-radius:6px;border:none;background:var(--accent);color:#fff;cursor:pointer}
+    .modal .btn-danger{background:#d9534f}
+    .page{display:none}
+    .page.active{display:block}
+    .local-item{background:#141414;padding:10px;border-radius:8px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center}
+    .chart-container{width:100%;max-width:720px;margin:14px auto}
+    .report-list .row{display:flex;justify-content:space-between;padding:10px;border-bottom:1px solid #222}
+    .small-muted{color:#bdbdbd;font-size:13px}
+    .btn{background:#2b8cff;padding:8px 12px;border-radius:6px;border:none;color:white;cursor:pointer}
+    .trip-icon{display:inline-block;margin:2px;cursor:pointer;padding:2px}
+  </style>
+</head>
+<body>
+  <header>
+    <div style="display:flex;align-items:center;gap:12px">
+      <div id="menu-btn">☰</div>
+      <div style="font-size:16px">Relatórios • Calendário de Plantões</div>
+    </div>
+    <div class="small-muted">Tema escuro</div>
+  </header>
+
+  <div id="sidebar"><ul>
+    <li data-page="home">Início</li>
+    <li data-page="locais">Locais</li>
+    <li data-page="relatorios">Relatórios</li>
+    <li data-page="viagens">Viagens</li>
+  </ul></div>
+  <div class="overlay" id="overlay"></div>
+
+  <main>
+    <section id="home" class="page active">
+      <div class="calendar-header">
+        <div style="display:flex;gap:8px;align-items:center">
+          <select id="monthSelect"></select>
+          <select id="yearSelect"></select>
+          <button class="btn" id="btnToday">Hoje</button>
+        </div>
+        <div class="small-muted">Selecionados: <strong id="selCount">0</strong></div>
+      </div>
+      <div class="weekdays">
+        <div>dom.</div><div>seg.</div><div>ter.</div><div>qua.</div><div>qui.</div><div>sex.</div><div>sáb.</div>
+      </div>
+      <div class="calendar" id="calendar"></div>
+    </section>
+
+    <section id="locais" class="page">
+      <h2>Gestão de Locais</h2>
+      <div style="margin:10px 0"><button class="btn" id="btnNewLocal">+ Novo local</button></div>
+      <div id="listaLocais"></div>
+    </section>
+
+    <section id="relatorios" class="page">
+      <h2>Relatórios</h2>
+      <div style="margin-bottom:10px;display:flex;gap:8px;align-items:center;">
+        <button class="btn" id="btnGrafico">Ver Gráfico</button>
+      </div>
+      <div class="chart-container" id="graficoContainer" style="display:none">
+        <canvas id="graficoPagamentos"></canvas>
+      </div>
+      <div id="reportSummary" class="report-list" style="margin-top:12px"></div>
+    </section>
+
+    <section id="viagens" class="page">
+      <h2>Viagens</h2>
+      <div style="margin:10px 0"><button class="btn" id="btnNewViagem">+ Nova viagem</button></div>
+      <div id="listaViagens"></div>
+    </section>
+  </main>
+
+  <div class="fab" id="fab">+</div>
+  <div class="submenu" id="submenu">
+    <button data-action="local">Novo local</button>
+    <button data-action="plantao">Adicionar plantão</button>
+    <button data-action="viagem">Viagens</button>
+  </div>
+
+  <div class="modal" id="modalForm" role="dialog" aria-modal="true">
+    <h3 id="modalTitle">Modal</h3>
+    <div id="modalContent"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end">
+      <button class="btn btn-danger" id="modalClose">Fechar</button>
+    </div>
+  </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', ()=>{
+
+  // ---------- state (persisted) ----------
+  let locais = safeParse(localStorage.getItem('locais')) || [];
+  let plantoes = safeParse(localStorage.getItem('plantoes')) || [];
+  let viagens = safeParse(localStorage.getItem('viagens')) || [];
+  let selectedDays = [];
+
+  // ---------- helpers ----------
+  function safeParse(v){ try{ return JSON.parse(v||'null'); }catch(e){ return null; } }
+  const formatBRL = v => new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(Number(v||0));
+  function saveAll(){ localStorage.setItem('locais', JSON.stringify(locais)); localStorage.setItem('plantoes', JSON.stringify(plantoes)); localStorage.setItem('viagens', JSON.stringify(viagens)); }
+
+  // ---------- DOM refs ----------
+  const menuBtn = document.getElementById('menu-btn');
+  const sidebar = document.getElementById('sidebar');
+  const overlay = document.getElementById('overlay');
+  const pages = document.querySelectorAll('.page');
+  const monthSelect = document.getElementById('monthSelect');
+  const yearSelect = document.getElementById('yearSelect');
+  const calendar = document.getElementById('calendar');
+  const btnToday = document.getElementById('btnToday');
+  const btnNewLocal = document.getElementById('btnNewLocal');
+  const listaLocais = document.getElementById('listaLocais');
+  const fab = document.getElementById('fab');
+  const submenu = document.getElementById('submenu');
+  const modal = document.getElementById('modalForm');
+  const modalTitle = document.getElementById('modalTitle');
+  const modalContent = document.getElementById('modalContent');
+  const modalClose = document.getElementById('modalClose');
+  const btnGrafico = document.getElementById('btnGrafico');
+  const graficoContainer = document.getElementById('graficoContainer');
+  const reportSummary = document.getElementById('reportSummary');
+  const btnNewViagem = document.getElementById('btnNewViagem');
+  const listaViagens = document.getElementById('listaViagens');
+  const selCount = document.getElementById('selCount');
+
+  let chartInstance = null;
+
+  // ---------- UI wiring ----------
+  menuBtn.addEventListener('click', ()=>{ sidebar.classList.toggle('active'); overlay.classList.toggle('active'); });
+  overlay.addEventListener('click', ()=>{ sidebar.classList.remove('active'); overlay.classList.remove('active'); hideSubmenu(); closeModal(); });
+
+  document.querySelectorAll('#sidebar li').forEach(li=> li.addEventListener('click', ()=>{
+    const page = li.dataset.page;
+    pages.forEach(p=>p.classList.remove('active'));
+    document.getElementById(page).classList.add('active');
+    sidebar.classList.remove('active'); overlay.classList.remove('active'); hideSubmenu();
+    if(page==='locais') renderLocais();
+    if(page==='relatorios') renderReport();
+    if(page==='viagens') renderViagens();
+  }));
+
+  fab.addEventListener('click', toggleSubmenu);
+  submenu.addEventListener('click', (e)=>{
+    const btn = e.target.closest('button'); if(!btn) return;
+    const action = btn.dataset.action; hideSubmenu();
+    if(action==='local') openNewLocalModal();
+    if(action==='plantao') openAddPlantaoModal();
+    if(action==='viagem') openNewViagemModal();
+  });
+
+  function showSubmenu(){ submenu.style.display='flex'; }
+  function hideSubmenu(){ submenu.style.display='none'; }
+  function toggleSubmenu(){ submenu.style.display==='flex'? hideSubmenu() : showSubmenu(); }
+
+  function openModal(title, innerHTML){
+    modalTitle.textContent = title;
+    modalContent.innerHTML = innerHTML;
+    modal.classList.add('active');
+  }
+  function closeModal(){ modal.classList.remove('active'); }
+  modalClose.addEventListener('click', closeModal);
+  window.addEventListener('keydown', (e)=>{ if(e.key==='Escape') closeModal(); });
+
+  // ---------- calendar month/year init ----------
+  (function initMonthYear(){
+    const months=["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
+    months.forEach((m,i)=>{ const op=document.createElement('option'); op.value=i; op.textContent=m; monthSelect.appendChild(op); });
+    const y=new Date().getFullYear();
+    for(let a=y-5;a<=y+5;a++){ const op=document.createElement('option'); op.value=a; op.textContent=a; yearSelect.appendChild(op); }
+    monthSelect.value = new Date().getMonth();
+    yearSelect.value = y;
+    monthSelect.addEventListener('change', renderCalendar);
+    yearSelect.addEventListener('change', renderCalendar);
+  })();
+
+  btnToday.addEventListener('click', ()=>{ monthSelect.value = new Date().getMonth(); yearSelect.value = new Date().getFullYear(); renderCalendar(); });
+
+  // ---------- render functions ----------
+  function renderCalendar(){
+    calendar.innerHTML = '';
+    const month = parseInt(monthSelect.value);
+    const year = parseInt(yearSelect.value);
+    const firstDay = new Date(year,month,1).getDay();
+    const daysInMonth = new Date(year,month+1,0).getDate();
+
+    // blank slots
+    for(let i=0;i<firstDay;i++){ const e=document.createElement('div'); calendar.appendChild(e); }
+
+    for(let d=1; d<=daysInMonth; d++){
+      const dateStr = `${year}-${String(month+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+      const day = document.createElement('div'); day.className='day'; day.dataset.date = dateStr;
+      day.innerHTML = `<div class="num">${d}</div>`;
+
+      if(new Date().toISOString().slice(0,10)===dateStr) day.classList.add('today');
+
+      // plantões
+      plantoes.forEach((p, idx) => {
+        if(p && p.data === dateStr){
+          const l = locais[p.localIndex] || {nome:'Local removido', cor:'#666', valor:0};
+          const badge = document.createElement('span');
+          badge.className = 'event-badge';
+          badge.style.background = l.cor || '#666';
+          badge.textContent = l.nome + (p.status?(' • '+p.status):'');
+          badge.addEventListener('click', (e)=>{ e.stopPropagation(); openEditPlantaoModal(idx); });
+          day.appendChild(badge);
+        }
+      });
+
+      // viagens (ícones simples)
+      viagens.forEach((v, vidx) => {
+        if(v && v.data === dateStr){
+          const ic = document.createElement('span');
+          ic.className = 'trip-icon';
+          ic.textContent = getTransportEmoji(v.transporte);
+          ic.title = `${v.origem} → ${v.destino} • ${v.transporte}${v.valor?(' • '+formatBRL(v.valor)) : ''}`;
+          ic.addEventListener('click', (e)=>{ e.stopPropagation(); openEditViagemModal(vidx); });
+          day.appendChild(ic);
+        }
+      });
+
+      // click behavior: if there is any event show modal list; otherwise toggle selection
+      day.addEventListener('click', (e)=>{
+        const hasEvent = plantoes.some(p=>p.data===dateStr) || viagens.some(v=>v.data===dateStr);
+        if(hasEvent){
+          openDayEventsModal(dateStr);
+        } else {
+          toggleDaySelection(day);
+        }
+      });
+
+      calendar.appendChild(day);
+    }
+
+    saveAll();
+    updateSelCount();
+  }
+
+  function getTransportEmoji(tipo){
+    if(!tipo) return '📍';
+    tipo = tipo.toString().toLowerCase();
+    if(tipo.includes('avi')) return '✈️';
+    if(tipo.includes('ônib') || tipo.includes('onib') || tipo.includes('bus')) return '🚌';
+    if(tipo.includes('car')) return '🚗';
+    return '🚍';
+  }
+
+  function toggleDaySelection(dayEl){
+    const d = dayEl.dataset.date; if(!d) return;
+    const idx = selectedDays.indexOf(d);
+    if(idx >= 0){ selectedDays.splice(idx,1); dayEl.classList.remove('selected'); }
+    else { selectedDays.push(d); dayEl.classList.add('selected'); }
+    updateSelCount();
+  }
+  function updateSelCount(){ selCount.textContent = selectedDays.length; }
+
+  // ---------- day events modal ----------
+  function openDayEventsModal(dateStr){
+    const trips = viagens.map((v, i)=> ({v,i})).filter(x=>x.v.data===dateStr);
+    const pls = plantoes.map((p,i)=> ({p,i})).filter(x=>x.p.data===dateStr);
+    let html = `<h4>Eventos em ${dateStr}</h4>`;
+    if(trips.length===0 && pls.length===0) html += '<p class="small-muted">Nenhum evento.</p>';
+    else {
+      if(pls.length>0){
+        html += '<h5>Plantões</h5>';
+        pls.forEach(it=>{
+          const l = locais[it.p.localIndex] || {nome:'Local removido', valor:0};
+          html += `<div style="padding:8px;border-bottom:1px solid #222"><strong>${l.nome}</strong> — ${it.p.status||''}<div style="margin-top:8px"><button class="btn edit-plant" data-idx="${it.i}">Editar</button> <button class="btn btn-danger del-plant" data-idx="${it.i}">Apagar</button></div></div>`;
+        });
+      }
+      if(trips.length>0){
+        html += '<h5>Viagens</h5>';
+        trips.forEach(it=>{
+          html += `<div style="padding:8px;border-bottom:1px solid #222"><strong>${it.v.origem} → ${it.v.destino}</strong> — ${it.v.transporte}${it.v.valor?(' • '+formatBRL(it.v.valor)) : ''}<div style="margin-top:8px"><button class="btn edit-viag" data-idx="${it.i}">Editar</button> <button class="btn btn-danger del-viag" data-idx="${it.i}">Apagar</button></div></div>`;
+        });
+      }
+    }
+    openModal(`Eventos — ${dateStr}`, html);
+
+    // attach listeners
+    modalContent.querySelectorAll('.edit-plant').forEach(b=> b.addEventListener('click', e => openEditPlantaoModal(parseInt(e.currentTarget.dataset.idx))));
+    modalContent.querySelectorAll('.del-plant').forEach(b=> b.addEventListener('click', e => {
+      const idx = parseInt(e.currentTarget.dataset.idx);
+      if(confirm('Apagar plantão?')){ plantoes.splice(idx,1); saveAll(); closeModal(); renderCalendar(); renderReport(); }
+    }));
+    modalContent.querySelectorAll('.edit-viag').forEach(b=> b.addEventListener('click', e => openEditViagemModal(parseInt(e.currentTarget.dataset.idx))));
+    modalContent.querySelectorAll('.del-viag').forEach(b=> b.addEventListener('click', e => {
+      const idx = parseInt(e.currentTarget.dataset.idx);
+      if(confirm('Apagar viagem?')){ viagens.splice(idx,1); saveAll(); closeModal(); renderCalendar(); renderViagens(); }
+    }));
+  }
+
+  // ---------- LOCAIS CRUD ----------
+  function renderLocais(){
+    listaLocais.innerHTML = '';
+    if(locais.length===0){ listaLocais.innerHTML = '<p class="small-muted">Nenhum local cadastrado.</p>'; return; }
+    locais.forEach((l,i)=>{
+      const el = document.createElement('div'); el.className = 'local-item';
+      el.innerHTML = `<div><strong>${l.nome}</strong><div class="small-muted">${formatBRL(l.valor)}</div></div><div style="display:flex;gap:8px;align-items:center"><div style="width:18px;height:18px;border-radius:50%;background:${l.cor}"></div><button class="btn edit-local" data-i="${i}">Editar</button><button class="btn btn-danger del-local" data-i="${i}">Apagar</button></div>`;
+      listaLocais.appendChild(el);
+    });
+    listaLocais.querySelectorAll('.edit-local').forEach(b=> b.addEventListener('click', e => openEditLocalModal(parseInt(e.currentTarget.dataset.i))));
+    listaLocais.querySelectorAll('.del-local').forEach(b=> b.addEventListener('click', e => {
+      const idx = parseInt(e.currentTarget.dataset.i);
+      if(confirm(`Apagar o local "${locais[idx].nome}" e os plantões associados?`)){
+        // remove plantões desse local and reindex
+        plantoes = plantoes.filter(p => p.localIndex !== idx);
+        locais.splice(idx,1);
+        plantoes.forEach(p=>{ if(p.localIndex > idx) p.localIndex--; });
+        saveAll(); renderLocais(); renderCalendar(); renderReport();
+      }
+    }));
+  }
+
+  function openNewLocalModal(){
+    openModal('Novo local', `<label>Nome</label><input id="m_localNome" placeholder="Nome do local"><label>Valor</label><input id="m_localValor" type="number" placeholder="Valor da diária"><label>Cor</label><input id="m_localCor" type="color" value="#4CAF50"><div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" id="m_saveLocal">Salvar local</button></div>`);
+    document.getElementById('m_saveLocal').addEventListener('click', ()=>{
+      const nome = document.getElementById('m_localNome').value.trim();
+      const valor = parseFloat(document.getElementById('m_localValor').value||0);
+      const cor = document.getElementById('m_localCor').value||'#4CAF50';
+      if(!nome || !valor){ alert('Preencha nome e valor'); return; }
+      locais.push({nome, valor, cor});
+      saveAll(); closeModal(); renderLocais(); renderCalendar(); renderReport();
+    }, {once:true});
+  }
+
+  function openEditLocalModal(i){
+    const l = locais[i]; if(!l) return;
+    openModal('Editar local', `<label>Nome</label><input id="e_localNome" value="${escapeHtml(l.nome)}"><label>Valor</label><input id="e_localValor" type="number" value="${l.valor}"><label>Cor</label><input id="e_localCor" type="color" value="${l.cor}"><div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" id="e_saveLocal">Salvar</button></div>`);
+    document.getElementById('e_saveLocal').addEventListener('click', ()=>{
+      const nome = document.getElementById('e_localNome').value.trim();
+      const valor = parseFloat(document.getElementById('e_localValor').value||0);
+      const cor = document.getElementById('e_localCor').value||'#4CAF50';
+      if(!nome || !valor){ alert('Preencha nome e valor'); return; }
+      locais[i] = {nome, valor, cor};
+      saveAll(); closeModal(); renderLocais(); renderCalendar(); renderReport();
+    }, {once:true});
+  }
+
+  // ---------- PLANTÕES ----------
+  function openAddPlantaoModal(){
+    if(locais.length===0){ openModal('Novo plantão', '<p class="small-muted">Nenhum local cadastrado. Cadastre um local primeiro.</p>'); return; }
+    if(selectedDays.length===0){ if(!confirm('Nenhum dia selecionado. Deseja abrir o calendário e selecionar dias?')) return; closeModal(); pages.forEach(p=>p.classList.remove('active')); document.getElementById('home').classList.add('active'); return; }
+    const opts = locais.map((l,i)=>`<option value="${i}">${l.nome} (${formatBRL(l.valor)})</option>`).join('');
+    openModal('Novo plantão', `<label>Local</label><select id="m_localSelect">${opts}</select><label>Status</label><select id="m_statusSelect"><option>A Receber</option><option>Recebido</option><option>Pago</option></select><div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" id="m_savePlantao">Salvar plantões</button></div>`);
+    document.getElementById('m_savePlantao').addEventListener('click', ()=>{
+      const localIndex = parseInt(document.getElementById('m_localSelect').value);
+      const status = document.getElementById('m_statusSelect').value;
+      selectedDays.forEach(d => plantoes.push({data:d, localIndex, status}));
+      selectedDays = []; saveAll(); closeModal(); renderCalendar(); renderReport();
+    }, {once:true});
+  }
+
+  function openEditPlantaoModal(index){
+    const p = plantoes[index]; if(!p) return;
+    const opts = locais.map((l,i)=>`<option value="${i}" ${i===p.localIndex?'selected':''}>${l.nome}</option>`).join('');
+    openModal('Editar plantão', `<p>Data: <strong>${p.data}</strong></p><label>Local</label><select id="editPlantaoLocal">${opts}</select><label>Status</label><select id="editPlantaoStatus"><option ${p.status==='A Receber'?'selected':''}>A Receber</option><option ${p.status==='Recebido'?'selected':''}>Recebido</option><option ${p.status==='Pago'?'selected':''}>Pago</option></select><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px"><button class="btn" id="savePlantao">Salvar alterações</button><button class="btn btn-danger" id="deletePlantao">Apagar Plantão</button></div>`);
+    document.getElementById('savePlantao').addEventListener('click', ()=>{
+      p.localIndex = parseInt(document.getElementById('editPlantaoLocal').value);
+      p.status = document.getElementById('editPlantaoStatus').value;
+      saveAll(); closeModal(); renderCalendar(); renderReport();
+    }, {once:true});
+    document.getElementById('deletePlantao').addEventListener('click', ()=>{
+      if(confirm('Apagar este plantão?')){ plantoes.splice(index,1); saveAll(); closeModal(); renderCalendar(); renderReport(); }
+    }, {once:true});
+  }
+
+  // ---------- VIAGENS ----------
+  function renderViagens(){
+    listaViagens.innerHTML = '';
+    if(viagens.length===0){ listaViagens.innerHTML = '<p class="small-muted">Nenhuma viagem cadastrada.</p>'; return; }
+    viagens.forEach((v,i)=>{
+      const div = document.createElement('div'); div.className='local-item';
+      div.innerHTML = `<div><strong>${v.origem} → ${v.destino}</strong><div class="small-muted">${v.transporte} • ${v.data} • ${v.valor?formatBRL(v.valor):'Sem valor'}</div></div><div><button class="btn edit-viagem" data-i="${i}">Editar</button> <button class="btn btn-danger del-viagem" data-i="${i}">Apagar</button></div>`;
+      listaViagens.appendChild(div);
+    });
+    listaViagens.querySelectorAll('.edit-viagem').forEach(b=> b.addEventListener('click', e => openEditViagemModal(parseInt(e.currentTarget.dataset.i))));
+    listaViagens.querySelectorAll('.del-viagem').forEach(b=> b.addEventListener('click', e => {
+      const idx = parseInt(e.currentTarget.dataset.i);
+      if(confirm('Apagar esta viagem?')){ viagens.splice(idx,1); saveAll(); renderViagens(); renderCalendar(); }
+    }));
+  }
+
+  function openNewViagemModal(){
+    openModal('Nova Viagem', `<label>Origem</label><input id="v_origem" placeholder="Origem"><label>Destino</label><input id="v_destino" placeholder="Destino"><label>Transporte</label><input id="v_transporte" placeholder="Transporte (Ônibus, Avião...)"><label>Valor (opcional)</label><input id="v_valor" type="number" placeholder="Valor"><label>Data</label><input id="v_data" type="date"><div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" id="v_salvar">Salvar viagem</button></div>`);
+    document.getElementById('v_salvar').addEventListener('click', ()=>{
+      const origem = document.getElementById('v_origem').value.trim();
+      const destino = document.getElementById('v_destino').value.trim();
+      const transporte = document.getElementById('v_transporte').value.trim();
+      const valor = parseFloat(document.getElementById('v_valor').value||0);
+      const data = document.getElementById('v_data').value;
+      if(!origem || !destino || !transporte || !data){ alert('Preencha todos os campos obrigatórios'); return; }
+      viagens.push({origem,destino,transporte,valor,data});
+      saveAll(); closeModal(); renderViagens(); renderCalendar();
+    }, {once:true});
+  }
+
+  function openEditViagemModal(index){
+    const v = viagens[index]; if(!v) return;
+    openModal('Editar Viagem', `<label>Origem</label><input id="v_origem_e" value="${escapeHtml(v.origem)}"><label>Destino</label><input id="v_destino_e" value="${escapeHtml(v.destino)}"><label>Transporte</label><input id="v_transporte_e" value="${escapeHtml(v.transporte)}"><label>Valor</label><input id="v_valor_e" type="number" value="${v.valor||0}"><label>Data</label><input id="v_data_e" type="date" value="${v.data}"><div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" id="v_save_e">Salvar</button></div>`);
+    document.getElementById('v_save_e').addEventListener('click', ()=>{
+      const origem = document.getElementById('v_origem_e').value.trim();
+      const destino = document.getElementById('v_destino_e').value.trim();
+      const transporte = document.getElementById('v_transporte_e').value.trim();
+      const valor = parseFloat(document.getElementById('v_valor_e').value||0);
+      const data = document.getElementById('v_data_e').value;
+      if(!origem || !destino || !transporte || !data){ alert('Preencha todos os campos obrigatórios'); return; }
+      viagens[index] = {origem,destino,transporte,valor,data};
+      saveAll(); closeModal(); renderViagens(); renderCalendar();
+    }, {once:true});
+  }
+
+  // ---------- REPORT & CHART ----------
+  btnGrafico.addEventListener('click', ()=>{
+    graficoContainer.style.display = graficoContainer.style.display==='block' ? 'none' : 'block';
+    if(graficoContainer.style.display==='block') renderChart();
+  });
+
+  function renderChart(){
+    const totals = locais.map(()=>0);
+    plantoes.forEach(p=>{
+      if(!Number.isInteger(p.localIndex) || p.localIndex<0 || p.localIndex>=locais.length) return;
+      totals[p.localIndex] += (locais[p.localIndex].valor||0);
+    });
+    const labels = locais.map(l=>l.nome);
+    const dataVals = totals.map(v=>Number(v.toFixed(2)));
+    const colors = locais.map(l=>l.cor||'#999');
+    if(chartInstance) chartInstance.destroy();
+    const ctx = document.getElementById('graficoPagamentos').getContext('2d');
+    chartInstance = new Chart(ctx, {
+      type: 'doughnut',
+      data: { labels, datasets: [{ data: dataVals, backgroundColor: colors }] },
+      options: { plugins:{ legend:{ labels:{ color:'#fff' } }, tooltip:{ callbacks:{ label:(ctx)=> `${ctx.label}: ${formatBRL(ctx.raw)}` } } } }
+    });
+    renderReport();
+  }
+
+  function renderReport(){
+    reportSummary.innerHTML = '';
+    if(plantoes.length===0) return reportSummary.innerHTML = '<p class="small-muted">Nenhum plantão cadastrado.</p>';
+    const totals = locais.map(()=>0);
+    const paid = locais.map(()=>0);
+    plantoes.forEach(p=>{
+      if(!Number.isInteger(p.localIndex) || p.localIndex<0 || p.localIndex>=locais.length) return;
+      const idx = p.localIndex; const v = locais[idx].valor||0;
+      totals[idx] = (totals[idx]||0) + v;
+      if(p.status==='Pago' || p.status==='Recebido') paid[idx] = (paid[idx]||0) + v;
+    });
+    const grandTotal = totals.reduce((a,b)=>a+(b||0),0);
+    locais.forEach((l,i)=>{
+      const row = document.createElement('div'); row.className='row'; row.style.cursor='pointer';
+      const pct = grandTotal>0? Math.round((totals[i]/grandTotal)*1000)/10 : 0;
+      const pagoVal = paid[i]||0; const aReceberVal = (totals[i]||0) - pagoVal;
+      row.innerHTML = `<div style="display:flex;gap:12px;align-items:center"><div style="width:8px;height:36px;background:${l.cor};border-radius:4px;"></div><div><div style="font-weight:700">${l.nome}</div><div class="small-muted">${pct}% do total</div></div></div><div style="text-align:right"><div style="font-weight:700">${formatBRL(totals[i]||0)}</div><div class="small-muted" style="font-size:12px">Pago: ${formatBRL(pagoVal)} • A receber: ${formatBRL(aReceberVal)}</div></div>`;
+      row.addEventListener('click', ()=>{
+        openModal(`Plantões — ${l.nome}`, (() => {
+          const itens = plantoes.map((p, idx)=> ({p, idx})).filter(x=>x.p.localIndex===i);
+          if(itens.length===0) return '<p class="small-muted">Nenhum plantão para este local.</p>';
+          return itens.map(it=>`<div style="padding:8px;border-bottom:1px solid #222"><div><strong>${it.p.data}</strong> — ${it.p.status}</div><div style="margin-top:8px"><button class="btn confirm-pay" data-idx="${it.idx}">Confirmar pagamento</button></div></div>`).join('');
+        })());
+        modalContent.querySelectorAll('.confirm-pay').forEach(b=> b.addEventListener('click', e => { const id=parseInt(e.currentTarget.dataset.idx); plantoes[id].status='Pago'; saveAll(); closeModal(); renderCalendar(); renderChart(); }));
+      });
+      reportSummary.appendChild(row);
+    });
+  }
+
+  // ---------- small utilities ----------
+  function escapeHtml(s){ return (s||'').toString().replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;'); }
+
+  // ---------- initial render & bindings ----------
+  document.getElementById('btnNewLocal').addEventListener('click', openNewLocalModal);
+  document.getElementById('btnNewViagem').addEventListener('click', openNewViagemModal);
+  document.getElementById('fab').addEventListener('click', toggleSubmenu);
+  document.querySelectorAll('.submenu button').forEach(b=> b.addEventListener('click', ()=>{ const action=b.dataset.action; if(action==='local') openNewLocalModal(); if(action==='plantao') openAddPlantaoModal(); if(action==='viagem') openNewViagemModal(); }));
+
+  // render everything on load
+  renderCalendar();
+  renderLocais();
+  renderViagens();
+  renderReport();
+
+}); // DOMContentLoaded
+</script>
+</body>
+</html>
